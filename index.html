@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Merge and Split Tool</title>
+    <!-- Tailwind CSS और PDF-Lib लोड करना -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: #f3f4f6;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .container {
+            background-color: #ffffff;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+            padding: 30px;
+            max-width: 900px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 28px;
+        }
+        .section {
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 24px;
+            background-color: #fafafa;
+        }
+        .file-input-label {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px 20px;
+            border: 2px dashed #8b5cf6;
+            border-radius: 10px;
+            cursor: pointer;
+            background-color: #f5f3ff;
+            color: #6d28d9;
+            font-weight: 600;
+            transition: all 0.2s ease-in-out;
+        }
+        .file-input-label:hover {
+            background-color: #ede9fe;
+            border-color: #7c3aed;
+        }
+        .file-input-label input[type="file"] {
+            display: none;
+        }
+        .button-primary {
+            background-image: linear-gradient(to right, #7c3aed, #8b5cf6);
+            color: white;
+            padding: 12px 25px;
+            border-radius: 10px;
+            font-weight: 600;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+            border: none;
+            cursor: pointer;
+        }
+        .button-primary:hover {
+            background-image: linear-gradient(to right, #6d28d9, #7c3aed);
+            box-shadow: 0 6px 16px rgba(124, 58, 237, 0.35);
+            transform: translateY(-1px);
+        }
+        .button-secondary {
+            background-color: #e5e7eb;
+            color: #374151;
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .button-secondary:hover {
+            background-color: #d1d5db;
+        }
+        .message-box {
+            padding: 14px 16px;
+            border-radius: 8px;
+            margin-top: 16px;
+            font-weight: 500;
+            font-size: 0.95rem;
+        }
+        .message-box.info {
+            background-color: #e0f2fe;
+            color: #0369a1;
+            border: 1px solid #bae6fd;
+        }
+        .message-box.error {
+            background-color: #fee2e2;
+            color: #b91c1c;
+            border: 1px solid #fecaca;
+        }
+        .message-box.success {
+            background-color: #dcfce7;
+            color: #15803d;
+            border: 1px solid #bbf7d0;
+        }
+        .loading-spinner {
+            border: 3px solid rgba(0, 0, 0, 0.1);
+            border-left-color: #7c3aed;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+            margin-right: 10px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .download-link {
+            display: inline-flex;
+            align-items: center;
+            margin-top: 8px;
+            margin-right: 10px;
+            padding: 8px 14px;
+            background-color: #eef2ff;
+            color: #4f46e5;
+            border: 1px solid #c7d2fe;
+            border-radius: 6px;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+        .download-link:hover {
+            background-color: #e0e7ff;
+            color: #4338ca;
+        }
+        
+        /* पेज री-ऑर्डरिंग के लिए Drag and Drop स्टाइल्स */
+        #mergeFileList {
+            margin-top: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: 380px; 
+            overflow-y: auto;
+            padding: 10px;
+        }
+        .merge-file-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 14px;
+            background-color: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            cursor: grab;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+            transition: all 0.15s ease;
+            user-select: none;
+            font-size: 0.9rem;
+            word-break: break-word; 
+            touch-action: none; /* मोबाइल ड्रैग के लिए आवश्यक */
+        }
+        .merge-file-item:hover {
+            background-color: #f9fafb;
+            border-color: #c4b5fd;
+        }
+        .merge-file-item.dragging {
+            opacity: 0.6;
+            background-color: #f5f3ff;
+            border: 2px dashed #8b5cf6;
+            transform: scale(1.01);
+        }
+        .merge-file-item.drag-over {
+            border-top: 3px solid #7c3aed;
+        }
+        .merge-file-item .order-number {
+            font-weight: 700;
+            color: #7c3aed;
+            margin-right: 12px;
+            min-width: 24px;
+            flex-shrink: 0;
+        }
+        .merge-file-item .file-name {
+            flex-grow: 1;
+            color: #1f2937;
+            font-weight: 500;
+        }
+        .delete-page-btn {
+            color: #ef4444;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            margin-left: 4px;
+        }
+        .delete-page-btn:hover {
+            background-color: #fee2e2;
+        }
+        .rotate-page-btn {
+            color: #4f46e5;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            margin-left: 8px;
+            font-size: 0.85rem;
+        }
+        .rotate-page-btn:hover {
+            background-color: #e0e7ff;
+        }
+
+        /* मोबाइल और टैबलेट के लिए रिस्पॉन्सिव एडजस्टमेंट */
+        @media (max-width: 640px) {
+            body {
+                padding: 10px;
+            }
+            .container {
+                padding: 16px;
+                gap: 20px;
+            }
+            .section {
+                padding: 16px;
+            }
+            .rotation-controls {
+                flex-direction: column;
+                gap: 12px;
+            }
+            .rotation-controls > div {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="text-center">
+            <h1 class="text-3xl sm:text-4xl font-extrabold text-gray-900">PDF Merge & Split Tool</h1>
+            <p class="text-gray-500 mt-1 text-sm sm:text-base">Fast, secure, and works on all devices</p>
+        </div>
+
+        <!-- प्राइवेसी सुरक्षा बैनर -->
+        <div class="bg-indigo-50 border-l-4 border-indigo-600 text-indigo-900 p-4 rounded-lg shadow-sm" role="alert">
+            <div class="flex items-start sm:items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 flex-shrink-0 mr-3 text-indigo-600 mt-0.5 sm:mt-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+                <div>
+                    <p class="font-bold text-sm sm:text-base">100% Privacy Ensured: Local Browser Processing</p>
+                    <p class="text-xs sm:text-sm text-indigo-700 mt-0.5">All PDF operations happen directly on your device. Your files are <strong>never</strong> uploaded to any server.</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 1. Merge PDFs सेक्शन -->
+        <div class="section">
+            <div class="flex justify-between items-center mb-3">
+                <h2 class="text-xl sm:text-2xl font-bold text-gray-800">1. Merge PDFs & Reorder Pages</h2>
+                <button id="clearMergeBtn" class="button-secondary hidden">Clear All</button>
+            </div>
+            <p class="text-gray-600 text-sm mb-2">Select multiple PDF files. Drag & drop individual pages (long-press on mobile) to arrange their exact order before merging.</p>
+            <p class="text-xs text-amber-700 bg-amber-50 p-2 rounded border border-amber-200 mb-4">⚠️ Note: Interactive forms and complex bookmarks may be flattened during client-side merging.</p>
+            
+            <label for="mergeFileInput" class="file-input-label">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+                Select PDF Files to Merge
+                <input type="file" id="mergeFileInput" accept="application/pdf" multiple>
+            </label>
+            
+            <!-- पेज री-ऑर्डरिंग लिस्ट -->
+            <div id="mergeFileList" class="bg-white rounded-lg min-h-[60px] border border-gray-200">
+                <p id="mergeFileNames" class="text-gray-400 text-sm italic text-center py-3">No files chosen. Upload PDFs to view and reorder pages here.</p>
+            </div>
+
+            <!-- कस्टम फ़ाइल नाम इनपुट -->
+            <div class="mt-4">
+                <label for="mergedFileName" class="block text-gray-700 text-sm font-bold mb-1.5">
+                    Output File Name
+                </label>
+                <input type="text" id="mergedFileName" value="merged_document.pdf" placeholder="Enter output file name" class="border border-gray-300 rounded-lg w-full py-2.5 px-3.5 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
+            </div>
+
+            <button id="mergeBtn" class="button-primary w-full mt-4">
+                Merge PDFs in Custom Order
+            </button>
+            <div id="mergeMessage" class="message-box info hidden"></div>
+            <div id="mergeDownload" class="mt-3 flex flex-wrap"></div>
+        </div>
+
+        <!-- 2. Edit and Split PDF सेक्शन -->
+        <div class="section">
+            <h2 class="text-xl sm:text-2xl font-bold text-gray-800 mb-3">2. Edit & Split Single PDF</h2>
+            <p class="text-gray-600 text-sm mb-4">Upload a single PDF to delete unwanted pages, rotate pages, or extract specific page ranges into separate files.</p>
+            
+            <label for="splitFileInput" class="file-input-label">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                Choose Single PDF File
+                <input type="file" id="splitFileInput" accept="application/pdf">
+            </label>
+            <div class="flex justify-between items-center mt-3">
+                <div id="splitFileName" class="text-gray-700 text-sm font-medium">No file chosen</div>
+                <div id="splitPageCountBadge" class="text-xs font-semibold bg-purple-100 text-purple-800 px-2.5 py-1 rounded-full hidden">0 Pages</div>
+            </div>
+            
+            <!-- पेज डिलीट करने का विकल्प -->
+            <div class="mt-4">
+                <label for="pagesToDelete" class="block text-gray-700 text-sm font-bold mb-1.5">
+                    Delete Pages (e.g., 2, 5, 10-12)
+                </label>
+                <input type="text" id="pagesToDelete" placeholder="Optional: Enter page numbers to remove" class="border border-gray-300 rounded-lg w-full py-2.5 px-3.5 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
+            </div>
+
+            <!-- पेज रोटेट (घुमाने) करने का विकल्प -->
+            <div class="mt-4 flex flex-col sm:flex-row gap-4 rotation-controls">
+                <div class="w-full sm:w-2/3">
+                    <label for="rotationPages" class="block text-gray-700 text-sm font-bold mb-1.5">
+                        Rotate Pages (e.g., 1, 3-4)
+                    </label>
+                    <input type="text" id="rotationPages" placeholder="Optional: Enter pages to rotate" class="border border-gray-300 rounded-lg w-full py-2.5 px-3.5 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
+                </div>
+                <div class="w-full sm:w-1/3">
+                    <label for="rotationAngle" class="block text-gray-700 text-sm font-bold mb-1.5">
+                        Rotation Angle
+                    </label>
+                    <select id="rotationAngle" class="border border-gray-300 rounded-lg w-full py-2.5 px-3.5 text-gray-700 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-purple-500">
+                        <option value="90">90° Clockwise</option>
+                        <option value="180">180° Upside Down</option>
+                        <option value="270">270° (90° Counter-CW)</option>
+                    </select>
+                </div>
+            </div>
+            
+            <!-- स्प्लिट / एक्सट्रैक्ट करने का विकल्प -->
+            <div class="mt-4">
+                <div class="flex justify-between items-center mb-1.5">
+                    <label for="pageRanges" class="block text-gray-700 text-sm font-bold">
+                        Split / Extract Ranges (e.g., 1, 3-5, 8)
+                    </label>
+                    <label class="inline-flex items-center text-xs font-semibold text-purple-700 cursor-pointer">
+                        <input type="checkbox" id="extractAllPagesCheck" class="mr-1.5 rounded text-purple-600 focus:ring-purple-500">
+                        Extract Every Page Separately
+                    </label>
+                </div>
+                <input type="text" id="pageRanges" placeholder="Optional: Leave blank to save the whole edited PDF" class="border border-gray-300 rounded-lg w-full py-2.5 px-3.5 text-gray-700 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
+                <p class="text-xs text-gray-500 mt-1">Note: Each comma-separated entry creates a separate PDF file (after deletions are applied).</p>
+            </div>
+
+            <button id="splitBtn" class="button-primary w-full mt-5">
+                Process & Download PDF(s)
+            </button>
+            <div id="splitMessage" class="message-box info hidden"></div>
+            <div id="splitDownloads" class="mt-3 flex flex-wrap"></div>
+        </div>
+    </div>
+
+    <script>
+        // PDF-Lib से आवश्यक मॉड्यूल निकालना
+        const { PDFDocument, degrees } = PDFLib;
+
+        // ग्लोबल स्टेट वैरिएबल्स
+        let loadedDocs = []; // { name: string, pdfDoc: PDFDocument }
+        let reorderedPages = []; // { sourceDocIndex: number, pageIndex: number, name: string }
+        
+        // ड्रैग-एंड-ड्रॉप (Mouse और Touch) वैरिएबल्स
+        let dragSrcEl = null; 
+        let touchTimeout = null;
+        let touchIsDragging = false;
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let touchCurrentTarget = null;
+
+        // --- यूटिलिटी फंक्शन्स ---
+        function showMessage(elementId, message, type) {
+            const element = document.getElementById(elementId);
+            element.classList.remove('hidden', 'info', 'error', 'success');
+            element.classList.add(type);
+            element.innerHTML = message;
+        }
+
+        function hideMessage(elementId) {
+            document.getElementById(elementId).classList.add('hidden');
+        }
+
+        function showLoading(elementId, message) {
+            showMessage(elementId, `<span class="loading-spinner"></span>${message}`, 'info');
+        }
+
+        function clearDownloads(elementId) {
+            document.getElementById(elementId).innerHTML = '';
+        }
+
+        function addDownloadLink(elementId, blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            link.innerHTML = `⬇ Download ${filename}`;
+            link.className = 'download-link';
+            document.getElementById(elementId).appendChild(link);
+        }
+
+        // 1-आधारित पेज रेंज (जैसे "1, 3-5") को 0-आधारित इंडेक्स में बदलना
+        function parsePageRangesToFlatArray(rangeInput, maxPageCount) {
+            if (!rangeInput) return [];
+            const indices = new Set();
+            const parts = rangeInput.split(',').map(s => s.trim()).filter(s => s.length > 0);
+
+            for (const part of parts) {
+                if (part.includes('-')) {
+                    const [startStr, endStr] = part.split('-').map(s => s.trim());
+                    const start = parseInt(startStr, 10);
+                    const end = parseInt(endStr, 10);
+
+                    if (isNaN(start) || isNaN(end) || start < 1 || end > maxPageCount || start > end) {
+                        throw new Error(`Invalid range "${part}". Valid pages are 1 to ${maxPageCount}.`);
+                    }
+                    for (let i = start - 1; i < end; i++) {
+                        indices.add(i);
+                    }
+                } else {
+                    const pageNum = parseInt(part, 10);
+                    if (isNaN(pageNum) || pageNum < 1 || pageNum > maxPageCount) {
+                        throw new Error(`Invalid page "${part}". Valid pages are 1 to ${maxPageCount}.`);
+                    }
+                    indices.add(pageNum - 1);
+                }
+            }
+            return Array.from(indices).sort((a, b) => a - b);
+        }
+
+        // स्प्लिटिंग के लिए कॉमा-सेपरेटेड ग्रुप्स बनाना (ताकि "1, 2" दो अलग फ़ाइलें बनें)
+        function parseSplitGroups(rangeInput, maxPageCount) {
+            const groups = [];
+            const parts = rangeInput.split(',').map(s => s.trim()).filter(s => s.length > 0);
+
+            for (const part of parts) {
+                if (part.includes('-')) {
+                    const [startStr, endStr] = part.split('-').map(s => s.trim());
+                    const start = parseInt(startStr, 10);
+                    const end = parseInt(endStr, 10);
+
+                    if (isNaN(start) || isNaN(end) || start < 1 || end > maxPageCount || start > end) {
+                        throw new Error(`Invalid split range "${part}". Valid pages are 1 to ${maxPageCount}.`);
+                    }
+                    const pageIndices = [];
+                    for (let i = start - 1; i < end; i++) pageIndices.push(i);
+                    groups.push({ indices: pageIndices, label: `Pages_${start}_to_${end}` });
+                } else {
+                    const pageNum = parseInt(part, 10);
+                    if (isNaN(pageNum) || pageNum < 1 || pageNum > maxPageCount) {
+                        throw new Error(`Invalid split page "${part}". Valid pages are 1 to ${maxPageCount}.`);
+                    }
+                    groups.push({ indices: [pageNum - 1], label: `Page_${pageNum}` });
+                }
+            }
+            return groups;
+        }
+        
+        // --- माउस Drag and Drop इवेंट्स ---
+        function handleDragStart(e) {
+            dragSrcEl = this;
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', this.getAttribute('data-global-index'));
+            this.classList.add('dragging');
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            
+            const targetItem = this;
+            const container = document.getElementById('mergeFileList');
+            if (targetItem !== dragSrcEl) {
+                container.querySelectorAll('.merge-file-item').forEach(item => item.classList.remove('drag-over'));
+                const rect = targetItem.getBoundingClientRect();
+                const isAfter = e.clientY > rect.top + rect.height / 2;
+                
+                if (isAfter && targetItem.nextElementSibling) {
+                    targetItem.nextElementSibling.classList.add('drag-over');
+                } else if (!isAfter) {
+                    targetItem.classList.add('drag-over');
+                }
+            }
+            return false;
+        }
+
+        function handleDragLeave() {
+            this.classList.remove('drag-over');
+        }
+
+        function handleDrop(e) {
+            e.stopPropagation();
+            document.getElementById('mergeFileList').querySelectorAll('.merge-file-item').forEach(item => item.classList.remove('drag-over'));
+
+            if (dragSrcEl === this) return false;
+
+            const srcIndex = parseInt(dragSrcEl.getAttribute('data-global-index'), 10);
+            const targetIndex = parseInt(this.getAttribute('data-global-index'), 10);
+            
+            const rect = this.getBoundingClientRect();
+            const isAfter = e.clientY > rect.top + rect.height / 2;
+            let newIndex = isAfter ? targetIndex + 1 : targetIndex;
+            
+            const [removed] = reorderedPages.splice(srcIndex, 1);
+            reorderedPages.splice(newIndex > srcIndex ? newIndex - 1 : newIndex, 0, removed);
+            
+            renderMergeFileList();
+            return false;
+        }
+
+        function handleDragEnd() {
+            this.classList.remove('dragging');
+            document.getElementById('mergeFileList').querySelectorAll('.merge-file-item').forEach(item => item.classList.remove('drag-over'));
+            dragSrcEl = null;
+        }
+        
+        // --- मोबाइल टच Drag and Drop इवेंट्स ---
+        function handleTouchStart(e) {
+            // अगर एक्शन बटन पर क्लिक किया है तो ड्रैग शुरू न करें
+            if (e.target.closest('.delete-page-btn') || e.target.closest('.rotate-page-btn')) return;
+
+            dragSrcEl = this;
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+            
+            touchTimeout = setTimeout(() => {
+                touchIsDragging = true;
+                dragSrcEl.classList.add('dragging');
+            }, 250);
+        }
+
+        function handleTouchMove(e) {
+            if (!dragSrcEl) return;
+
+            const dx = e.touches[0].clientX - touchStartX;
+            const dy = e.touches[0].clientY - touchStartY;
+
+            if (touchTimeout && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+                clearTimeout(touchTimeout);
+                touchTimeout = null;
+                touchIsDragging = true;
+                dragSrcEl.classList.add('dragging');
+            }
+
+            if (touchIsDragging) {
+                e.preventDefault(); 
+                const touch = e.touches[0];
+                const targetEl = document.elementFromPoint(touch.clientX, touch.clientY);
+                const mergeItem = targetEl?.closest('.merge-file-item');
+
+                document.getElementById('mergeFileList').querySelectorAll('.merge-file-item').forEach(item => item.classList.remove('drag-over'));
+
+                if (mergeItem && mergeItem !== dragSrcEl) {
+                    const rect = mergeItem.getBoundingClientRect();
+                    const isAfter = touch.clientY > rect.top + rect.height / 2;
+                    
+                    if (isAfter && mergeItem.nextElementSibling) {
+                        mergeItem.nextElementSibling.classList.add('drag-over');
+                    } else if (!isAfter) {
+                        mergeItem.classList.add('drag-over');
+                    }
+                    touchCurrentTarget = mergeItem;
+                } else {
+                    touchCurrentTarget = null;
+                }
+            }
+        }
+
+        function handleTouchEnd(e) {
+            if (touchTimeout) {
+                clearTimeout(touchTimeout);
+                touchTimeout = null;
+            }
+            
+            if (touchIsDragging && dragSrcEl) {
+                if (touchCurrentTarget && touchCurrentTarget !== dragSrcEl) {
+                    const srcIndex = parseInt(dragSrcEl.getAttribute('data-global-index'), 10);
+                    const targetIndex = parseInt(touchCurrentTarget.getAttribute('data-global-index'), 10);
+                    
+                    const rect = touchCurrentTarget.getBoundingClientRect();
+                    const touch = e.changedTouches[0];
+                    const isAfter = touch.clientY > rect.top + rect.height / 2;
+                    let newIndex = isAfter ? targetIndex + 1 : targetIndex;
+                    
+                    const [removed] = reorderedPages.splice(srcIndex, 1);
+                    reorderedPages.splice(newIndex > srcIndex ? newIndex - 1 : newIndex, 0, removed);
+                    
+                    renderMergeFileList();
+                }
+
+                dragSrcEl.classList.remove('dragging');
+                document.getElementById('mergeFileList').querySelectorAll('.merge-file-item').forEach(item => item.classList.remove('drag-over'));
+            }
+            dragSrcEl = null;
+            touchCurrentTarget = null;
+            touchIsDragging = false;
+        }
+
+        // --- लिस्ट रेंडरिंग और पेज प्रबंधन ---
+        function removePageFromMergeList(index) {
+            reorderedPages.splice(index, 1);
+            renderMergeFileList();
+            if (reorderedPages.length === 0) {
+                loadedDocs = [];
+                document.getElementById('clearMergeBtn').classList.add('hidden');
+                hideMessage('mergeMessage');
+            }
+        }
+
+        function rotatePageInMergeList(index) {
+            reorderedPages[index].rotation = (reorderedPages[index].rotation + 90) % 360;
+            renderMergeFileList();
+        }
+
+        function renderMergeFileList() {
+            const fileListContainer = document.getElementById('mergeFileList');
+            const clearBtn = document.getElementById('clearMergeBtn');
+            fileListContainer.innerHTML = '';
+            
+            if (reorderedPages.length === 0) {
+                fileListContainer.innerHTML = '<p class="text-gray-400 text-sm italic text-center py-3">No files chosen. Upload PDFs to view and reorder pages here.</p>';
+                clearBtn.classList.add('hidden');
+                return;
+            }
+
+            clearBtn.classList.remove('hidden');
+
+            reorderedPages.forEach((page, globalIndex) => {
+                const item = document.createElement('div');
+                item.className = 'merge-file-item';
+                item.setAttribute('draggable', 'true');
+                item.setAttribute('data-global-index', globalIndex); 
+                
+                // माउस इवेंट्स
+                item.addEventListener('dragstart', handleDragStart);
+                item.addEventListener('dragover', handleDragOver);
+                item.addEventListener('dragleave', handleDragLeave);
+                item.addEventListener('drop', handleDrop);
+                item.addEventListener('dragend', handleDragEnd);
+                
+                // टच इवेंट्स
+                item.addEventListener('touchstart', handleTouchStart, { passive: false });
+                item.addEventListener('touchmove', handleTouchMove, { passive: false });
+                item.addEventListener('touchend', handleTouchEnd);
+
+                const rotationBadge = page.rotation > 0 ? `<span class="ml-2 text-xs bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded font-semibold">↻ ${page.rotation}°</span>` : '';
+
+                item.innerHTML = `
+                    <div class="flex items-center flex-grow min-w-0">
+                        <span class="text-gray-400 mr-2 cursor-grab">☰</span>
+                        <span class="order-number">${globalIndex + 1}.</span>
+                        <span class="file-name truncate" title="${page.name}">${page.name}</span>
+                        ${rotationBadge}
+                    </div>
+                    <div class="flex items-center flex-shrink-0">
+                        <button type="button" class="rotate-page-btn" title="Rotate 90° Clockwise" onclick="rotatePageInMergeList(${globalIndex})">↻ 90°</button>
+                        <button type="button" class="delete-page-btn" title="Remove this page" onclick="removePageFromMergeList(${globalIndex})">✕</button>
+                    </div>
+                `;
+                fileListContainer.appendChild(item);
+            });
+        }
+
+        // सभी मर्ज फ़ाइलें साफ़ करने का बटन
+        document.getElementById('clearMergeBtn').addEventListener('click', () => {
+            loadedDocs = [];
+            reorderedPages = [];
+            document.getElementById('mergeFileInput').value = '';
+            renderMergeFileList();
+            hideMessage('mergeMessage');
+            clearDownloads('mergeDownload');
+        });
+
+        // मर्ज के लिए फ़ाइलें चुनना (नई फ़ाइलें मौजूदा लिस्ट में जुड़ेंगी)
+        document.getElementById('mergeFileInput').addEventListener('change', async (event) => {
+            const files = event.target.files;
+            if (files.length === 0) return;
+
+            showLoading('mergeMessage', `Loading ${files.length} PDF(s)...`);
+            clearDownloads('mergeDownload');
+            
+            try {
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+                    
+                    const docIndex = loadedDocs.length;
+                    loadedDocs.push({ name: file.name, pdfDoc: pdfDoc });
+
+                    const pageCount = pdfDoc.getPageCount();
+                    for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+                        reorderedPages.push({
+                            sourceDocIndex: docIndex,
+                            pageIndex: pageIndex,
+                            rotation: 0,
+                            name: `${file.name} — Page ${pageIndex + 1} of ${pageCount}`
+                        });
+                    }
+                }
+
+                showMessage('mergeMessage', `Loaded! Total ${reorderedPages.length} pages ready. Drag to reorder, rotate (↻), or remove (✕) pages.`, 'success');
+                renderMergeFileList();
+                event.target.value = ''; // इनपुट रीसेट ताकि वही फ़ाइल दोबारा जोड़ी जा सके
+
+            } catch (error) {
+                console.error('Error loading PDFs:', error);
+                showMessage('mergeMessage', `Error loading PDFs: ${error.message}`, 'error');
+            }
+        });
+
+        // फाइनल मर्ज बटन क्लिक
+        document.getElementById('mergeBtn').addEventListener('click', async () => {
+            if (reorderedPages.length === 0) {
+                showMessage('mergeMessage', 'Please upload at least one PDF file first.', 'error');
+                return;
+            }
+
+            let outputName = document.getElementById('mergedFileName').value.trim() || 'merged_document.pdf';
+            if (!outputName.toLowerCase().endsWith('.pdf')) {
+                outputName += '.pdf';
+            }
+
+            showLoading('mergeMessage', `Merging ${reorderedPages.length} pages...`);
+            clearDownloads('mergeDownload');
+
+            try {
+                const mergedPdf = await PDFDocument.create();
+
+                for (const pageInfo of reorderedPages) {
+                    const sourceDoc = loadedDocs[pageInfo.sourceDocIndex].pdfDoc;
+                    const [copiedPage] = await mergedPdf.copyPages(sourceDoc, [pageInfo.pageIndex]);
+                    
+                    // यदि यूज़र ने मर्ज लिस्ट में पेज घुमाया है, तो रोटेशन लागू करें
+                    if (pageInfo.rotation > 0) {
+                        const currentAngle = copiedPage.getRotation().angle;
+                        copiedPage.setRotation(degrees((currentAngle + pageInfo.rotation) % 360));
+                    }
+                    
+                    mergedPdf.addPage(copiedPage);
+                }
+
+                const mergedPdfBytes = await mergedPdf.save();
+                const blob = new Blob([mergedPdfBytes], { type: 'application/pdf' });
+                addDownloadLink('mergeDownload', blob, outputName);
+                showMessage('mergeMessage', 'PDFs merged successfully! Click the link below to download.', 'success');
+
+            } catch (error) {
+                console.error('Error merging PDFs:', error);
+                showMessage('mergeMessage', `Error merging PDFs: ${error.message}`, 'error');
+            }
+        });
+
+        // --- 2. Edit & Split PDF लॉजिक ---
+        document.getElementById('extractAllPagesCheck').addEventListener('change', (e) => {
+            const pageRangesInput = document.getElementById('pageRanges');
+            pageRangesInput.disabled = e.target.checked;
+            if (e.target.checked) {
+                pageRangesInput.classList.add('bg-gray-100', 'text-gray-400');
+            } else {
+                pageRangesInput.classList.remove('bg-gray-100', 'text-gray-400');
+            }
+        });
+
+        document.getElementById('splitFileInput').addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            const fileNameDiv = document.getElementById('splitFileName');
+            const badge = document.getElementById('splitPageCountBadge');
+            
+            if (file) {
+                fileNameDiv.textContent = `Selected: ${file.name}`;
+                try {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const tempPdf = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+                    badge.textContent = `${tempPdf.getPageCount()} Pages`;
+                    badge.classList.remove('hidden');
+                } catch (e) {
+                    badge.classList.add('hidden');
+                }
+            } else {
+                fileNameDiv.textContent = 'No file chosen';
+                badge.classList.add('hidden');
+            }
+            hideMessage('splitMessage');
+            clearDownloads('splitDownloads');
+        });
+
+        document.getElementById('splitBtn').addEventListener('click', async () => {
+            const file = document.getElementById('splitFileInput').files[0];
+            const pagesToDeleteInput = document.getElementById('pagesToDelete').value.trim();
+            const rotationPagesInput = document.getElementById('rotationPages').value.trim();
+            const rotationAngle = parseInt(document.getElementById('rotationAngle').value, 10);
+            const pageRangesInput = document.getElementById('pageRanges').value.trim();
+            const extractAllChecked = document.getElementById('extractAllPagesCheck').checked;
+
+            if (!file) {
+                showMessage('splitMessage', 'Please select a PDF file first.', 'error');
+                return;
+            }
+            
+            showLoading('splitMessage', 'Processing PDF...');
+            clearDownloads('splitDownloads');
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const originalPdf = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+                let totalPages = originalPdf.getPageCount();
+
+                // 1. डिलीट ऑपरेशन
+                if (pagesToDeleteInput) {
+                    const indicesToDelete = parsePageRangesToFlatArray(pagesToDeleteInput, totalPages);
+                    if (indicesToDelete.length >= totalPages) {
+                        throw new Error('You cannot delete all pages from the PDF.');
+                    }
+                    for (let i = indicesToDelete.length - 1; i >= 0; i--) {
+                        originalPdf.removePage(indicesToDelete[i]);
+                    }
+                    totalPages = originalPdf.getPageCount();
+                }
+
+                // 2. रोटेशन ऑपरेशन
+                if (rotationPagesInput) {
+                    const indicesToRotate = parsePageRangesToFlatArray(rotationPagesInput, totalPages);
+                    for (const index of indicesToRotate) {
+                        const page = originalPdf.getPage(index);
+                        const currentRotation = page.getRotation().angle;
+                        page.setRotation(degrees((currentRotation + rotationAngle) % 360));
+                    }
+                }
+                
+                // 3. स्प्लिट या सेव ऑपरेशन
+                if (extractAllChecked) {
+                    for (let i = 0; i < totalPages; i++) {
+                        const newPdf = await PDFDocument.create();
+                        const [copiedPage] = await newPdf.copyPages(originalPdf, [i]);
+                        newPdf.addPage(copiedPage);
+
+                        const splitPdfBytes = await newPdf.save();
+                        const blob = new Blob([splitPdfBytes], { type: 'application/pdf' });
+                        addDownloadLink('splitDownloads', blob, `Page_${i + 1}.pdf`);
+                    }
+                    showMessage('splitMessage', `Success! Extracted all ${totalPages} pages into separate PDF files.`, 'success');
+                } else if (pageRangesInput) {
+                    const splitGroups = parseSplitGroups(pageRangesInput, totalPages);
+                    
+                    for (const group of splitGroups) {
+                        const newPdf = await PDFDocument.create();
+                        const copiedPages = await newPdf.copyPages(originalPdf, group.indices);
+                        copiedPages.forEach((page) => newPdf.addPage(page));
+
+                        const splitPdfBytes = await newPdf.save();
+                        const blob = new Blob([splitPdfBytes], { type: 'application/pdf' });
+                        addDownloadLink('splitDownloads', blob, `split_${group.label}.pdf`);
+                    }
+
+                    showMessage('splitMessage', `Success! Created ${splitGroups.length} split PDF file(s).`, 'success');
+                } else {
+                    if (pagesToDeleteInput || rotationPagesInput) {
+                        const editedPdfBytes = await originalPdf.save();
+                        const blob = new Blob([editedPdfBytes], { type: 'application/pdf' });
+                        addDownloadLink('splitDownloads', blob, 'edited_document.pdf');
+                        showMessage('splitMessage', 'PDF edited successfully! Download your file below.', 'success');
+                    } else {
+                        showMessage('splitMessage', 'Please specify pages to delete, rotate, or split.', 'error');
+                    }
+                }
+
+            } catch (error) {
+                console.error('Error processing PDF:', error);
+                showMessage('splitMessage', `Error: ${error.message}`, 'error');
+            }
+        });
+    </script>
+</body>
+</html>
